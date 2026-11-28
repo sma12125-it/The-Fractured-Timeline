@@ -161,6 +161,8 @@ export class OnlineWebSocketTransport implements NetworkTransport {
   private lastMoveSentAt = 0;
   private manualClose = false;
   private reconnectTimer: number | null = null;
+  private reconnectAttempts = 0;
+  private readonly maxReconnectAttempts = 3;
 
   constructor(cb: NetworkCallbacks) {
     this.cb = cb;
@@ -168,6 +170,11 @@ export class OnlineWebSocketTransport implements NetworkTransport {
 
   connect(roomCode: string, playerName: string, initialEra: Era) {
     this.manualClose = false;
+    this.reconnectAttempts = 0;
+    if (this.reconnectTimer !== null) {
+      clearTimeout(this.reconnectTimer);
+      this.reconnectTimer = null;
+    }
     this.roomCode = roomCode.trim().toUpperCase() || 'QAZVIN-1';
     this.playerName = playerName.trim() || 'Traveler';
     this.currentEra = initialEra;
@@ -186,6 +193,7 @@ export class OnlineWebSocketTransport implements NetworkTransport {
     this.ws = ws;
 
     ws.onopen = () => {
+      this.reconnectAttempts = 0;
       ws.send(
         JSON.stringify({
           type: 'join',
@@ -254,16 +262,32 @@ export class OnlineWebSocketTransport implements NetworkTransport {
     };
 
     ws.onclose = () => {
-      if (!this.manualClose) {
-        this.cb.onStatusChange('connecting', 'Reconnecting to WebSocket...');
+      if (this.manualClose) {
+        this.cb.onStatusChange('disconnected', 'Disconnected');
+        return;
+      }
+      if (this.reconnectAttempts < this.maxReconnectAttempts) {
+        this.reconnectAttempts += 1;
+        this.cb.onStatusChange(
+          'connecting',
+          `Reconnecting to WebSocket (${this.reconnectAttempts}/${this.maxReconnectAttempts})...`,
+        );
         this.reconnectTimer = window.setTimeout(() => this.openSocket(), 2500);
       } else {
-        this.cb.onStatusChange('disconnected', 'Disconnected');
+        this.cb.onStatusChange(
+          'disconnected',
+          'WebSocket server unavailable on static host (use Solo or Local Simulation mode)',
+        );
       }
     };
 
     ws.onerror = () => {
-      this.cb.onStatusChange('disconnected', 'WebSocket connection error');
+      if (this.reconnectAttempts >= this.maxReconnectAttempts) {
+        this.cb.onStatusChange(
+          'disconnected',
+          'WebSocket server unavailable on static host (use Solo or Local Simulation mode)',
+        );
+      }
     };
   }
 
