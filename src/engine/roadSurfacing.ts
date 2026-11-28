@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { QAZVIN_ROADS, QAZVIN_ROUNDABOUTS, type QazvinRoad } from './qazvinGeoData';
-import { getTerrainHeight, LANDMARKS } from './terrain';
+import { BARAJIN_PARK_ROADS, getTerrainHeight, LANDMARKS } from './terrain';
 
 export type ArrowKind =
   | 'straight'
@@ -493,8 +493,9 @@ export function buildQazvinRoadSurfacing(
   const segCell = 26;
   const activeRoadNodeIds: number[][] = [];
 
-  for (let rIdx = 0; rIdx < QAZVIN_ROADS.length; rIdx++) {
-    const rd = QAZVIN_ROADS[rIdx];
+  const ALL_SURFACED_ROADS = [...QAZVIN_ROADS, ...BARAJIN_PARK_ROADS];
+  for (let rIdx = 0; rIdx < ALL_SURFACED_ROADS.length; rIdx++) {
+    const rd = ALL_SURFACED_ROADS[rIdx];
     if (rd.kind === 'alley' || rd.pts.length < 2) {
       activeRoadNodeIds.push([]);
       continue;
@@ -847,9 +848,9 @@ export function buildQazvinRoadSurfacing(
     }
   };
 
-  // 3. Emit Longitudinal Lane Markings for All Driveable Qazvin Roads
-  for (let rIdx = 0; rIdx < QAZVIN_ROADS.length; rIdx++) {
-    const rd = QAZVIN_ROADS[rIdx];
+  // 3. Emit Longitudinal Lane Markings for All Driveable Qazvin & Barajin Roads
+  for (let rIdx = 0; rIdx < ALL_SURFACED_ROADS.length; rIdx++) {
+    const rd = ALL_SURFACED_ROADS[rIdx];
     if (rd.kind === 'alley' || rd.pts.length < 2) continue;
     const ptNodes = activeRoadNodeIds[rIdx];
 
@@ -971,6 +972,16 @@ export function buildQazvinRoadSurfacing(
         } else {
           pushDashedLine(whiteAcc, ax, az, bx, bz, 0, 0.12, 2.2, 3.6, rd.bridge);
         }
+        // Yield/Speed-hump chevron stripe on long street blocks
+        if (effLen >= 52 && rIdx % 3 === 0) {
+          const humpD = effLen * 0.5;
+          const hx = ax + tx * humpD;
+          const hz = az + tz * humpD;
+          const span = Math.max(2.2, (visHw - 0.35) * 2);
+          for (let lat = -span * 0.42; lat <= span * 0.42; lat += 0.72) {
+            pushAlignedQuad(yellowAcc, hx + nx * lat, hz + nz * lat, nx, nz, tx, tz, 0.32, 0.85, rd.bridge);
+          }
+        }
       } else if (rd.kind === 'tertiary' && effLen >= 13) {
         // Collector road: clean dashed centerline
         pushDashedLine(whiteAcc, ax, az, bx, bz, 0, 0.1, 1.8, 3.8, rd.bridge);
@@ -1024,7 +1035,7 @@ export function buildQazvinRoadSurfacing(
       else if (hasLeft) arrowKind = 'left';
       else if (hasRight) arrowKind = 'right';
 
-      const rd = QAZVIN_ROADS[edge.roadIdx];
+      const rd = ALL_SURFACED_ROADS[edge.roadIdx];
       const oneWay = isDividedCarriageway(
         edge.roadIdx,
         n.x,
@@ -1144,6 +1155,35 @@ export function buildQazvinRoadSurfacing(
           'straight_right',
           false,
         );
+
+        // Painted Yield-to-Roundabout Shark Teeth (مثلث‌های حق تقدم میدان)
+        if (edge.segLen >= setback + 2.5) {
+          const yNx = -edge.dirZ;
+          const yNz = edge.dirX;
+          const visHw = effectiveClearHalfWidth(edge.kind, edge.hw, edge.bridge);
+          const yieldDist = setback - 1.35;
+          if (yieldDist > 1.0) {
+            const yCx = n.x + edge.dirX * yieldDist;
+            const yCz = n.z + edge.dirZ * yieldDist;
+            for (let lat = 0.35; lat <= visHw - 0.38; lat += 0.65) {
+              pushLocalPolygon(
+                whiteAcc,
+                yCx + yNx * lat,
+                yCz + yNz * lat,
+                yNx,
+                yNz,
+                -edge.dirX,
+                -edge.dirZ,
+                [
+                  [-0.2, -0.35],
+                  [0.2, -0.35],
+                  [0, 0.35],
+                ],
+                edge.bridge,
+              );
+            }
+          }
+        }
       }
     }
   }

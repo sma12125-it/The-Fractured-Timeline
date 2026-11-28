@@ -6,7 +6,7 @@ import {
   QAZVIN_ROUNDABOUTS,
   type QazvinRoad,
 } from './qazvinGeoData';
-import { getNearestRoadInfo } from './terrain';
+import { BARAJIN_PARK_ROADS, getNearestRoadInfo, LANDMARKS } from './terrain';
 
 interface GraphEdge {
   to: number;
@@ -91,7 +91,8 @@ function ensureGraph(): { nodes: GraphNode[]; cellIndex: Map<string, number[]> }
     return idx;
   };
 
-  for (const rd of QAZVIN_ROADS) {
+  const allNavRoads = [...QAZVIN_ROADS, ...BARAJIN_PARK_ROADS];
+  for (const rd of allNavRoads) {
     if (rd.pts.length < 2) continue;
     const mul = roadWeightMultiplier(rd.kind);
     let prevIdx = getOrCreateNode(rd.pts[0][0], rd.pts[0][1]);
@@ -576,7 +577,20 @@ export function describeQazvinLocation(x: number, z: number): { name: string; na
     return { name: bestRb.nameEn, nameFa: bestRb.name };
   }
 
-  // 2. Check nearby POI (< 24m)
+  // 2. Check nearby POI (< 26m) & major Barajin/urban monuments
+  const extraNamedSpots: Array<{ x: number; z: number; name: string; nameEn: string }> = [
+    { x: LANDMARKS.SHAHID_BABAEI_JET.x, z: LANDMARKS.SHAHID_BABAEI_JET.z, name: 'المان هواپیمای جنگنده شهید بابایی', nameEn: 'Shahid Babaei F-5 Jet Monument' },
+    { x: LANDMARKS.BARAJIN_TOWER.x, z: LANDMARKS.BARAJIN_TOWER.z, name: 'یادمان شهدای گمنام و بام قزوین (باراجین)', nameEn: 'Bam-e Qazvin & Barajin Martyrs Memorial' },
+    { x: LANDMARKS.BARAJIN_WHEEL.x, z: LANDMARKS.BARAJIN_WHEEL.z, name: 'چرخ‌وفلک شهربازی دالفک باراجین', nameEn: 'Dalfak Amusement Park & Ferris Wheel' },
+    { x: LANDMARKS.BARAJIN_BRIDGE.x, z: LANDMARKS.BARAJIN_BRIDGE.z, name: 'پل معلق بوستان باراجین', nameEn: 'Barajin Suspension Bridge' },
+    { x: LANDMARKS.BARAJIN_PARK.x, z: LANDMARKS.BARAJIN_PARK.z, name: 'بوستان فدک باراجین', nameEn: 'Boostan-e Fadak (Barajin Park)' },
+  ];
+  for (const spot of extraNamedSpots) {
+    if (Math.hypot(spot.x - x, spot.z - z) < 34) {
+      return { name: spot.nameEn, nameFa: spot.name };
+    }
+  }
+
   let bestPoi: { name: string; nameEn: string; d: number } | null = null;
   for (const poi of QAZVIN_POIS) {
     const d = Math.hypot(poi.x - x, poi.z - z);

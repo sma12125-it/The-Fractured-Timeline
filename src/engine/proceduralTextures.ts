@@ -403,29 +403,43 @@ function makeAsphaltMaps(maxAniso: number) {
   rCanvas.height = size;
   const rCtx = rCanvas.getContext('2d')!;
 
+  const rand = mulberry32(7331);
   const img = ctx.createImageData(size, size);
   const hImg = hCtx.createImageData(size, size);
   const rImg = rCtx.createImageData(size, size);
 
   for (let y = 0; y < size; y++) {
     for (let x = 0; x < size; x++) {
-      const coarse = fbm2D(x * 0.04, y * 0.04, 3, 2, 0.5, 111) * 0.5 + 0.5;
-      const grit = fbm2D(x * 0.42, y * 0.42, 2, 2, 0.5, 222) * 0.5 + 0.5;
-      const puddle = coarse < 0.34 ? 1 : 0; // damp puddle patches in 2026 rain!
-      const v = Math.floor((puddle ? 30 : 44) + grit * 26 + coarse * 12);
+      const u = x / size;
+      // Dual wheel-path tire wear grooves across horizontal UV repeat
+      const trackA = Math.exp(-Math.pow((u - 0.28) * 7.5, 2));
+      const trackB = Math.exp(-Math.pow((u - 0.72) * 7.5, 2));
+      const wearTrack = Math.min(1, trackA + trackB);
+
+      const coarse = fbm2D(x * 0.045, y * 0.045, 3, 2, 0.5, 111) * 0.5 + 0.5;
+      const grit = fbm2D(x * 0.48, y * 0.48, 2, 2, 0.5, 222) * 0.5 + 0.5;
+      const speck = rand() > 0.92 ? 18 : rand() < 0.08 ? -10 : 0;
+      const puddle = coarse < 0.31 ? 1 : 0;
+      const v = Math.max(
+        18,
+        Math.min(
+          115,
+          Math.floor((puddle ? 31 : 46) - wearTrack * 7 + grit * 27 + coarse * 11 + speck * 0.45),
+        ),
+      );
       const idx = (y * size + x) * 4;
       img.data[idx] = v;
       img.data[idx + 1] = v + 2;
       img.data[idx + 2] = v + 5;
       img.data[idx + 3] = 255;
 
-      const hv = Math.floor(110 + grit * 85);
+      const hv = Math.max(20, Math.min(245, Math.floor(108 + grit * 96 + speck * 1.1 - wearTrack * 18)));
       hImg.data[idx] = hv;
       hImg.data[idx + 1] = hv;
       hImg.data[idx + 2] = hv;
       hImg.data[idx + 3] = 255;
 
-      const rv = puddle ? 42 : Math.floor(185 + grit * 45);
+      const rv = puddle ? 42 : Math.max(115, Math.floor(194 - wearTrack * 32 + grit * 42));
       rImg.data[idx] = rv;
       rImg.data[idx + 1] = rv;
       rImg.data[idx + 2] = rv;
@@ -436,17 +450,42 @@ function makeAsphaltMaps(maxAniso: number) {
   hCtx.putImageData(hImg, 0, 0);
   rCtx.putImageData(rImg, 0, 0);
 
-  // Subtle asphalt seam / tar crack relief (road markings are generated from real OSM street geometry)
-  ctx.strokeStyle = 'rgba(20, 22, 26, 0.34)';
-  ctx.lineWidth = 1.5;
-  ctx.beginPath();
-  ctx.moveTo(0, size * 0.25);
-  ctx.bezierCurveTo(size * 0.35, size * 0.24, size * 0.65, size * 0.27, size, size * 0.25);
-  ctx.stroke();
+  // Branching tar-sealed bitumen cracks & aggregate patch seams
+  const drawCrack = (yStart: number, amp: number) => {
+    ctx.strokeStyle = 'rgba(14, 16, 20, 0.46)';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(0, yStart);
+    ctx.bezierCurveTo(
+      size * 0.32,
+      yStart - amp,
+      size * 0.68,
+      yStart + amp,
+      size,
+      yStart + (rand() - 0.5) * 6,
+    );
+    ctx.stroke();
+
+    hCtx.strokeStyle = '#262626';
+    hCtx.lineWidth = 1.5;
+    hCtx.beginPath();
+    hCtx.moveTo(0, yStart);
+    hCtx.bezierCurveTo(
+      size * 0.32,
+      yStart - amp,
+      size * 0.68,
+      yStart + amp,
+      size,
+      yStart,
+    );
+    hCtx.stroke();
+  };
+  drawCrack(size * 0.24, 12);
+  drawCrack(size * 0.71, -10);
 
   return {
     color: configureColorTex(new THREE.CanvasTexture(canvas), 1, 1, maxAniso),
-    normal: heightCanvasToNormalTex(hCanvas, 1.4, 1, 1, maxAniso),
+    normal: heightCanvasToNormalTex(hCanvas, 2.0, 1, 1, maxAniso),
     roughness: configureLinearTex(new THREE.CanvasTexture(rCanvas), 1, 1, maxAniso),
   };
 }

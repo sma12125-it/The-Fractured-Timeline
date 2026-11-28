@@ -131,6 +131,7 @@ export function buildModularPodiumGeo(variant: 'modern' | 'historic'): THREE.Buf
   const boxes: AttributedBoxSpec[] = [];
   const podiumH = 3.6;
   const plinthH = 0.55;
+  const skirtDepth = 0.95;
 
   // 1. Recessed Ground Core (dark shopfront / recessed wall)
   boxes.push({
@@ -145,13 +146,13 @@ export function buildModularPodiumGeo(variant: 'modern' | 'historic'): THREE.Buf
     aoTop: 0.88,
   });
 
-  // 2. Solid Stone Base Plinth (ازاره سنگی)
+  // 2. Solid Stone Base Plinth with foundation skirt below y=0 for sloped northern streets (ازاره سنگی)
   boxes.push({
     x: 0,
-    y: plinthH * 0.5,
+    y: (plinthH - skirtDepth) * 0.5,
     z: 0,
     w: 1.02,
-    h: plinthH,
+    h: plinthH + skirtDepth,
     d: 1.02,
     mat: 1,
     aoBottom: 0.6,
@@ -625,8 +626,8 @@ export function buildModularCrownGeo(): THREE.BufferGeometry {
 export function buildOuterDistrictBuildingGeo(): THREE.BufferGeometry {
   const boxes: AttributedBoxSpec[] = [];
 
-  // Stone podium
-  boxes.push({ x: 0, y: 0.12, z: 0, w: 1.02, h: 0.24, d: 1.02, mat: 1, aoBottom: 0.65, aoTop: 0.92 });
+  // Stone podium (extends slightly below y=0 for northern hillside grading)
+  boxes.push({ x: 0, y: 0.08, z: 0, w: 1.02, h: 0.32, d: 1.02, mat: 1, aoBottom: 0.65, aoTop: 0.92 });
   // Recessed core
   boxes.push({ x: 0, y: 0.58, z: 0, w: 0.95, h: 0.76, d: 0.95, mat: 0, aoBottom: 0.82, aoTop: 0.98 });
   // Corner pilasters

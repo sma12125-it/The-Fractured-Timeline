@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { Era, TimelineFlags } from '../types/game';
-import { getTerrainHeight, CITY_BOUNDS, LANDMARKS } from './terrain';
+import { getTerrainHeight, EXPLORE_BOUNDS, LANDMARKS } from './terrain';
 
 export interface BoxCollider {
   id: string;
@@ -153,6 +153,15 @@ export class SpatialCollisionWorld {
         const dist = Math.abs(x - bx);
         const arch = Math.max(0, Math.cos((dist / 15) * (Math.PI / 2))) * 1.15;
         ground = Math.max(ground, baseH + 0.35 + arch);
+      }
+    }
+
+    // Barajin Canyon Suspension Bridge walkable plank deck (x=250..338, z=-1172)
+    {
+      const bbx = LANDMARKS.BARAJIN_BRIDGE.x;
+      const bbz = LANDMARKS.BARAJIN_BRIDGE.z;
+      if (x >= bbx - 44 && x <= bbx + 44 && z >= bbz - 2.3 && z <= bbz + 2.3) {
+        ground = Math.max(ground, 27.58);
       }
     }
 
@@ -323,12 +332,12 @@ export class SpatialCollisionWorld {
       }
     }
 
-    // 3. Outer Qazvin City Boundary Clamp
+    // 3. Outer Qazvin City & Barajin Park Boundary Clamp
     const padEdge = 16;
-    if (pos.x < CITY_BOUNDS.minX + padEdge) { pos.x = CITY_BOUNDS.minX + padEdge; hitBuilding = true; }
-    if (pos.x > CITY_BOUNDS.maxX - padEdge) { pos.x = CITY_BOUNDS.maxX - padEdge; hitBuilding = true; }
-    if (pos.z < CITY_BOUNDS.minZ + padEdge) { pos.z = CITY_BOUNDS.minZ + padEdge; hitBuilding = true; }
-    if (pos.z > CITY_BOUNDS.maxZ - padEdge) { pos.z = CITY_BOUNDS.maxZ - padEdge; hitBuilding = true; }
+    if (pos.x < EXPLORE_BOUNDS.minX + padEdge) { pos.x = EXPLORE_BOUNDS.minX + padEdge; hitBuilding = true; }
+    if (pos.x > EXPLORE_BOUNDS.maxX - padEdge) { pos.x = EXPLORE_BOUNDS.maxX - padEdge; hitBuilding = true; }
+    if (pos.z < EXPLORE_BOUNDS.minZ + padEdge) { pos.z = EXPLORE_BOUNDS.minZ + padEdge; hitBuilding = true; }
+    if (pos.z > EXPLORE_BOUNDS.maxZ - padEdge) { pos.z = EXPLORE_BOUNDS.maxZ - padEdge; hitBuilding = true; }
 
     return {
       hit: hitBuilding || Boolean(hitVehicleId),

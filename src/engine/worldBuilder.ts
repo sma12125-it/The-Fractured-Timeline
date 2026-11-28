@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import {
   CITY_BOUNDS,
   distToSegmentSq,
+  EXPLORE_BOUNDS,
   getStreamDepth,
   getTerrainHeight,
   isInPark,
@@ -36,6 +37,7 @@ import {
   buildPersianArchBlockGeo,
 } from './qazvinArchitecture';
 import { buildQazvinRoadSurfacing } from './roadSurfacing';
+import { buildQazvinMonumentsAndSignage } from './qazvinMonuments';
 import { buildTrafficFleetSpecs, computeDiurnalTrafficProfile } from './trafficSimulation';
 import type { ActiveNavigationRoute, BuildingInteriorId, Era, GraphicsQuality, InteractableDef, ObjectiveGuide, TimelineFlags, WeatherState } from '../types/game';
 import { TIME_ANCHORS } from './butterflyEngine';
@@ -219,12 +221,12 @@ export function buildVesperCoveWorld(
   rimLight.position.set(-55, 34, -60);
   worldGroup.add(rimLight);
 
-  // --- 2. FULL QAZVIN PLATEAU & ALBORZ FOOTHILLS TERRAIN MESH ---
-  const segs = quality === 'low' ? 160 : 256;
-  const terrainSize = 2700;
+  // --- 2. FULL QAZVIN PLATEAU, BARAJIN & ALBORZ FOOTHILLS TERRAIN MESH ---
+  const segs = quality === 'low' ? 184 : 280;
+  const terrainSize = 3100;
   const terrainGeo = trackGeo(new THREE.PlaneGeometry(terrainSize, terrainSize, segs, segs));
   terrainGeo.rotateX(-Math.PI / 2);
-  terrainGeo.translate(CITY_BOUNDS.centerX, 0, CITY_BOUNDS.centerZ);
+  terrainGeo.translate(EXPLORE_BOUNDS.centerX, 0, EXPLORE_BOUNDS.centerZ);
 
   const posAttr = terrainGeo.attributes.position as THREE.BufferAttribute;
   const colorArray = new Float32Array(posAttr.count * 3);
@@ -240,7 +242,7 @@ export function buildVesperCoveWorld(
     const cRoadUnder = new THREE.Color(era === 'past' ? '#7a6c56' : '#2e333b');
     const cSidewalkUnder = new THREE.Color(era === 'past' ? '#a08c6b' : '#80848a');
     const cRock = new THREE.Color('#887c70');
-    const cSnowCap = new THREE.Color('#dde3ea');
+    const cSnowCap = new THREE.Color('#e2e8f0');
     const cGravel = new THREE.Color('#4d5354');
 
     const grassBase = era === 'past' ? cGrassPast : cGrassPresent;
@@ -252,11 +254,17 @@ export function buildVesperCoveWorld(
       const y = getTerrainHeight(x, z, flags);
       posAttr.setY(i, y);
 
+      // Estimate baseline plateau tilt so urban streets & northern neighborhoods aren't painted as rock
+      const slopeT = Math.max(0, Math.min(1, (360 - z) / 1400));
+      const smoothSlope = slopeT * slopeT * (3 - 2 * slopeT) * 16.5;
+      const localRelief = y - smoothSlope;
+
       const streamCut = getStreamDepth(x, z, flags);
       const onRoad = isOnCityRoad(x, z);
       const onPath = !onRoad && isOnWalkingPath(x, z);
-      const inPark = isInPark(x, z);
-      const inUrbanCore = x > -600 && x < 900 && z > -950 && z < 500;
+      const inBarajinGreen = x > 260 && x < 675 && z < -1020 && z > -1310;
+      const inPark = isInPark(x, z) || inBarajinGreen;
+      const inUrbanCore = x > -600 && x < 900 && z > -1040 && z < 500;
       const inBaghestan = x < -120 && z > 120;
 
       if (streamCut > 0.45) {
@@ -267,12 +275,12 @@ export function buildVesperCoveWorld(
         tmp.copy(grassBase);
         const tint = (Math.sin(x * 0.16) + Math.cos(z * 0.18)) * 0.04;
         tmp.offsetHSL(0, 0, tint);
-      } else if (y > 5.0) {
+      } else if (localRelief > 4.8) {
         tmp.copy(cRock);
         tmp.offsetHSL(0, 0, Math.sin(x * 0.04 + z * 0.04) * 0.04);
-        if (y > 26.0) {
-          const snowBlend = Math.min(1, (y - 26.0) / 14.0);
-          tmp.lerp(cSnowCap, snowBlend * 0.85);
+        if (y > 42.0) {
+          const snowBlend = Math.min(1, (y - 42.0) / 22.0);
+          tmp.lerp(cSnowCap, snowBlend * 0.88);
         }
       } else if (onPath) {
         tmp.copy(cSidewalkUnder);
@@ -582,16 +590,6 @@ export function buildVesperCoveWorld(
     const island = new THREE.CylinderGeometry(Math.max(2.0, rb.r - 1.2), Math.max(2.2, rb.r - 0.9), 0.36, 20);
     island.translate(rb.x, ry + 0.18, rb.z);
     rbIslandGeos.push(island);
-
-    if (rb.name && rb.r >= 6.5) {
-      const ped = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(1.1, 1.4, 1.8, 12)), materials.stone);
-      ped.position.set(rb.x, ry + 1.0, rb.z);
-      ped.castShadow = true;
-      const spire = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(0.95, 3.6, 8)), materials.persianTile);
-      spire.position.set(rb.x, ry + 3.6, rb.z);
-      spire.castShadow = true;
-      worldGroup.add(ped, spire);
-    }
   }
   if (rbPaveGeos.length > 0) {
     const mergedPave = trackGeo(mergeGeometries(rbPaveGeos, false));
@@ -2321,52 +2319,17 @@ export function buildVesperCoveWorld(
   addStuntRamp('ramp_ferdowsi', 44, -135, 0.19, 1.95, 7.2, 1.65, 'both');
   addStuntRamp('ramp_khamenei', 290, 52, 1.35, 2.1, 6.8, 1.6, 'present');
 
-  // Authentic Iranian Blue-and-White Street & Alley Name Plaques (تابلوهای خیابان‌های واقعی قزوین)
-  const makeStreetSign = (x: number, z: number, rotY: number, faTitle: string, enSub: string) => {
-    const cv = document.createElement('canvas');
-    cv.width = 256;
-    cv.height = 96;
-    const ctx = cv.getContext('2d')!;
-    ctx.fillStyle = '#0f3c78';
-    ctx.fillRect(0, 0, 256, 96);
-    ctx.strokeStyle = '#f8fafc';
-    ctx.lineWidth = 4;
-    ctx.strokeRect(5, 5, 246, 86);
-    ctx.fillStyle = '#ffffff';
-    ctx.textAlign = 'center';
-    ctx.font = 'bold 24px Tahoma, Arial, sans-serif';
-    ctx.fillText(faTitle, 128, 44);
-    ctx.fillStyle = '#bae6fd';
-    ctx.font = 'bold 14px Arial, sans-serif';
-    ctx.fillText(enSub, 128, 73);
-    const tex = new THREE.CanvasTexture(cv);
-    tex.colorSpace = THREE.SRGBColorSpace;
-    const mat = trackMat(new THREE.MeshStandardMaterial({ map: tex, roughness: 0.45 }));
-
-    const sy = getTerrainHeight(x, z);
-    const sg = new THREE.Group();
-    sg.position.set(x, sy, z);
-    sg.rotation.y = rotY;
-    const pole = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.05, 0.06, 2.8, 8)), materials.iron);
-    pole.position.y = 1.4;
-    const board = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.55, 0.58, 0.08)), mat);
-    board.position.y = 2.75;
-    sg.add(pole, board);
-    worldGroup.add(sg);
-  };
-
-  makeStreetSign(-4.5, 4.0, -0.25, 'سبزه‌میدان', 'SABZEH MEYDAN');
-  makeStreetSign(-14.0, 22.0, Math.PI / 2, 'خیابان سپه', 'SEPAH ST');
-  makeStreetSign(-15.0, -14.0, 0, 'میدان آزادی', 'AZADI SQ');
-  makeStreetSign(40.0, -7.0, 0, 'خیابان طالقانی', 'TALEGHANI BLVD');
-  makeStreetSign(27.0, -45.0, Math.PI / 2, 'خیابان فردوسی', 'FERDOWSI AVE');
-  makeStreetSign(72.0, -34.0, Math.PI / 2, 'خیابان خیام', 'KHAYYAM ST');
-  makeStreetSign(-19.0, -58.0, Math.PI / 2, 'خیابان نادری', 'NADERI ST');
-  makeStreetSign(-66.0, -34.0, 0, 'سرای سعدالسلطنه', 'SAD AL-SALTANEH');
-  makeStreetSign(16.0, -264.0, 0, 'میدان میرعماد', 'MIR EMAD SQ');
-  makeStreetSign(206.0, 240.0, 0, 'میدان تهران قدیم', 'TEHRAN QADIM SQ');
-  makeStreetSign(126.0, -560.0, 0, 'بلوار دانشگاه', 'DANESHGAH BLVD');
-  makeStreetSign(845.0, 174.0, 0, 'میدان مینودر', 'MINOODAR SQ');
+  // Authentic Qazvin Monuments, Barajin Park, Packed-Atlas Street/Alley Plaques, Gantries, Signals & Medians
+  const monumentsRuntime = buildQazvinMonumentsAndSignage({
+    worldGroup,
+    presentPropsGroup,
+    pastPropsGroup,
+    materials,
+    physics,
+    quality,
+    trackGeo,
+    trackMat,
+  });
 
   // Shared Cobra-head Gooseneck Mast Geometry for 2026 LED Streetlights
   const cobraCurve = new THREE.CatmullRomCurve3([
@@ -3533,14 +3496,14 @@ export function buildVesperCoveWorld(
       scene.fog.density = activeInteriorId
         ? 0.0002
         : weather === 'mist'
-          ? 0.0052
+          ? 0.0046
           : weather === 'storm'
-            ? 0.0044
+            ? 0.0040
             : weather === 'snow'
-              ? 0.0038
+              ? 0.0034
               : era === 'past'
-                ? 0.00105
-                : 0.00118;
+                ? 0.00084
+                : 0.00094;
     }
 
     // Pulse skyscraper aviation beacons & Police lightbars
@@ -3710,6 +3673,15 @@ export function buildVesperCoveWorld(
     }
 
     sluiceWheel.rotation.x += dt * (flags.WATER_CHANNEL_DIVERTED ? 1.9 : 0.9);
+
+    // Animate Barajin Dalfak Ferris Wheel & keep gondolas level, plus F-5 tail aviation beacon
+    monumentsRuntime.ferrisWheelPivot.rotation.z += dt * 0.14;
+    const wheelAngle = monumentsRuntime.ferrisWheelPivot.rotation.z;
+    for (let gi = 0; gi < monumentsRuntime.gondolaPivots.length; gi++) {
+      monumentsRuntime.gondolaPivots[gi].rotation.z = -wheelAngle;
+    }
+    const f5Mat = monumentsRuntime.f5BeaconLight.material as THREE.MeshStandardMaterial;
+    f5Mat.emissiveIntensity = Math.sin(elapsed * 5.2) > 0.35 ? 3.8 : 0.15;
 
     for (let i = 0; i < anchorMeshes.length; i++) {
       const a = anchorMeshes[i];

@@ -8,8 +8,8 @@ import {
   QazvinRoad,
 } from './qazvinGeoData';
 
-export const WORLD_RADIUS = 1650;
-export const PLAYABLE_RADIUS = 1180;
+export const WORLD_RADIUS = 1750;
+export const PLAYABLE_RADIUS = 1320;
 export const STREAM_X = -245;
 
 export const CITY_BOUNDS = {
@@ -20,6 +20,56 @@ export const CITY_BOUNDS = {
   centerX: QAZVIN_PROJECTION.centerX,
   centerZ: QAZVIN_PROJECTION.centerZ,
 };
+
+export const EXPLORE_BOUNDS = {
+  minX: QAZVIN_PROJECTION.minX,
+  maxX: QAZVIN_PROJECTION.maxX,
+  minZ: -1350,
+  maxZ: QAZVIN_PROJECTION.maxZ,
+  centerX: QAZVIN_PROJECTION.centerX,
+  centerZ: -355,
+};
+
+// Authentic northern Barajin Forest Park (Boostan-e Fadak) mountain parkway extending Nokhbegan Blvd into the Alborz foothills
+export const BARAJIN_PARK_ROADS: QazvinRoad[] = [
+  {
+    id: 9001,
+    name: 'جاده بوستان فدک باراجین',
+    kind: 'boulevard',
+    hw: 3.6,
+    bridge: false,
+    pts: [
+      [548.3, -1033.3],
+      [536, -1068],
+      [526, -1115],
+      [538, -1165],
+      [512, -1212],
+      [458, -1240],
+      [412, -1246],
+      [358, -1225],
+      [338, -1188],
+      [372, -1145],
+      [432, -1108],
+      [476, -1064],
+      [505, -1020],
+      [548.3, -1033.3],
+    ],
+  },
+  {
+    id: 9002,
+    name: 'مسیر دهکده طبیعت و شهربازی دالفک',
+    kind: 'street',
+    hw: 2.8,
+    bridge: false,
+    pts: [
+      [538, -1165],
+      [576, -1178],
+      [608, -1162],
+      [584, -1124],
+      [526, -1115],
+    ],
+  },
+];
 
 export interface LandmarkPos {
   x: number;
@@ -52,6 +102,11 @@ export const LANDMARKS: Record<string, LandmarkPos> = {
   BANK_MAIN: { x: 72, z: -14 },              // بانک مرکزی سه‌راه خیام
   OFFICE_MAIN: { x: 68, z: -68 },            // ساختمان اداری خیام شمالی
   CLUB_MAIN: { x: 82, z: -148 },             // کلاب شبانه خیام شمالی
+  SHAHID_BABAEI_JET: { x: 146.5, z: -453.2 }, // المان هواپیمای جنگنده شهید بابایی
+  BARAJIN_PARK: { x: 486, z: -1165 },        // بوستان فدک باراجین
+  BARAJIN_TOWER: { x: 412, z: -1246 },       // یادمان شهدای گمنام و بام قزوین (باراجین)
+  BARAJIN_WHEEL: { x: 576, z: -1196 },       // چرخ‌وفلک شهربازی دالفک باراجین
+  BARAJIN_BRIDGE: { x: 294, z: -1172 },      // پل معلق باراجین
 };
 
 export function hash2(x: number, z: number): number {
@@ -131,6 +186,20 @@ function indexRoadSegment(seg: SegEntry) {
 }
 
 for (const rd of QAZVIN_ROADS) {
+  for (let i = 0; i < rd.pts.length - 1; i++) {
+    indexRoadSegment({
+      x1: rd.pts[i][0],
+      z1: rd.pts[i][1],
+      x2: rd.pts[i + 1][0],
+      z2: rd.pts[i + 1][1],
+      hw: rd.hw,
+      kind: rd.kind,
+      name: rd.name,
+      bridge: rd.bridge,
+    });
+  }
+}
+for (const rd of BARAJIN_PARK_ROADS) {
   for (let i = 0; i < rd.pts.length - 1; i++) {
     indexRoadSegment({
       x1: rd.pts[i][0],
@@ -305,29 +374,65 @@ export function getStreamDepth(x: number, z: number, flags?: TimelineFlags): num
 }
 
 export function getAlborzRidgeHeight(x: number, z: number): number {
-  // Alborz & Barajin mountain backdrop north of Qazvin (z < -930) + distant eastern/western foothills
-  let h = 0;
-  if (z < -930) {
-    const northDist = -930 - z;
-    const ridge1 = Math.sin(x * 0.0085) * 14 + Math.cos(x * 0.021) * 7 + Math.sin(x * 0.045 + z * 0.018) * 3.5;
-    h += smoothstep(0, 480, northDist) * (46 + ridge1);
+  // 1. Authentic Qazvin South-to-North Alluvial Piedmont Slope (~1,260m in South -> ~1,400m at Northern Foothills)
+  let h = smoothstep(360, -1040, z) * 16.5;
+  // Subtle east-west natural valley contour toward Arnazak river on the west
+  h += smoothstep(-320, 920, x) * 1.4;
+
+  // 2. Sculpted Alborz & Barajin Foothills North of the City (z < -970)
+  if (z < -970) {
+    const northDist = -970 - z;
+    // Ridged multifractal-like mountain crests (ارتفاعات البرز و باراجین)
+    const r1 = 1 - Math.abs(Math.sin(x * 0.0052 + z * 0.0022));
+    const r2 = 1 - Math.abs(Math.cos(x * 0.0135 - z * 0.0068));
+    const r3 = Math.sin(x * 0.029 + z * 0.021) * 0.5 + 0.5;
+    const mountainH = r1 * 48 + r2 * 24 + r3 * 10 + 18;
+    h += smoothstep(0, 560, northDist) * mountainH;
+
+    // Gentle flattening/grading over Boostan-e Fadak / Dalfak Park plateau & Bam-e Qazvin crest
+    const dBarajinLoop = Math.hypot((x - 492) * 0.78, z + 1148);
+    if (dBarajinLoop < 210) {
+      const targetTerrace = 17.5 + smoothstep(-1033, -1255, z) * 14.5;
+      const wLoop = 1 - smoothstep(105, 210, dBarajinLoop);
+      h = h * (1 - wLoop) + targetTerrace * wLoop;
+    }
+
+    // Scenic Arnazak / Barajin Gorge carved under Barajin Suspension Bridge (x ≈ 294, z ≈ -1172)
+    const gorgeCenterX = 294 + Math.sin((z + 1172) * 0.014) * 16;
+    const gorgeDist = Math.abs(x - gorgeCenterX);
+    if (gorgeDist < 54 && z < -1040 && z > -1310) {
+      const zMask = smoothstep(-1040, -1100, z) * (1 - smoothstep(-1240, -1310, z));
+      const cutProfile = 1 - smoothstep(10, 54, gorgeDist);
+      h -= cutProfile * zMask * 15.5;
+    }
+
+    // Anchor ledges at both ends of the Barajin Suspension Bridge (x=252 and x=336, z=-1172)
+    const dEastAnchor = Math.hypot(x - 338, z + 1172);
+    if (dEastAnchor < 36) {
+      const wE = 1 - smoothstep(16, 36, dEastAnchor);
+      h = h * (1 - wE) + 27.0 * wE;
+    }
+    const dWestAnchor = Math.hypot(x - 250, z + 1172);
+    if (dWestAnchor < 38) {
+      const wW = 1 - smoothstep(16, 38, dWestAnchor);
+      h = h * (1 - wW) + 27.0 * wW;
+    }
   }
-  // Gentle northern Qazvin plateau incline toward Barajin/Daneshgah
-  if (z < -420) {
-    h += smoothstep(-420, -1050, z) * 3.8;
+
+  // 3. Eastern Barajin Foothills (beyond Minoodar x > 925)
+  if (x > 925) {
+    const eastDist = x - 925;
+    const ridgeE = (1 - Math.abs(Math.sin(z * 0.0085))) * 18 + Math.cos(z * 0.022 + x * 0.01) * 5;
+    h += smoothstep(0, 440, eastDist) * (24 + ridgeE);
   }
-  // Eastern Barajin foothills (beyond Minoodar x > 940)
-  if (x > 940) {
-    const eastDist = x - 940;
-    h += smoothstep(0, 420, eastDist) * (24 + Math.sin(z * 0.015) * 8);
-  }
-  // Outer horizon bowl far outside playable Qazvin
-  const dx = x - CITY_BOUNDS.centerX;
-  const dz = z - CITY_BOUNDS.centerZ;
+
+  // 4. Outer Horizon Mountain Bowl outside Playable Qazvin
+  const dx = x - EXPLORE_BOUNDS.centerX;
+  const dz = z - EXPLORE_BOUNDS.centerZ;
   const r = Math.hypot(dx, dz);
-  if (r > 1200) {
-    const wave = Math.sin(x * 0.011 + z * 0.009) * 12 + Math.cos(x * 0.023 - z * 0.014) * 6;
-    h += smoothstep(1200, 1600, r) * (32 + wave);
+  if (r > 1320) {
+    const wave = (1 - Math.abs(Math.sin(x * 0.009 + z * 0.007))) * 22 + Math.cos(x * 0.021 - z * 0.015) * 7;
+    h += smoothstep(1320, 1740, r) * (36 + wave);
   }
   return h;
 }

@@ -271,6 +271,24 @@ export function createVehicleFactory(
     }),
   );
 
+  const fogLampMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: new THREE.Color('#fff7d6'),
+      emissive: new THREE.Color('#ffe8a3'),
+      emissiveIntensity: 1.5,
+      roughness: 0.2,
+    }),
+  );
+
+  const amberSignalMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: new THREE.Color('#f59e0b'),
+      emissive: new THREE.Color('#f59e0b'),
+      emissiveIntensity: 0.7,
+      roughness: 0.3,
+    }),
+  );
+
   const wheelWellMat = trackMat(
     new THREE.MeshStandardMaterial({
       color: new THREE.Color('#0b0d10'),
@@ -386,13 +404,67 @@ export function createVehicleFactory(
     return trackGeo(geo);
   };
 
+  // Curved arched roof cap geometry for realistic automotive crown camber
+  const buildCurvedRoofGeo = (spec: VehicleSpec) => {
+    const roofLen = Math.max(0.75, spec.wsTopZ - spec.rearTopZ);
+    const hw = (spec.cabinWidth - 0.04) * 0.5;
+    const camber = spec.isModern ? 0.052 : 0.036;
+    const shape = new THREE.Shape();
+    shape.moveTo(-hw, 0);
+    shape.quadraticCurveTo(0, camber * 2, hw, 0);
+    shape.lineTo(hw - 0.05, -0.045);
+    shape.quadraticCurveTo(0, camber * 0.4, -hw + 0.05, -0.045);
+    shape.closePath();
+
+    const geo = new THREE.ExtrudeGeometry(shape, {
+      depth: roofLen + 0.08,
+      bevelEnabled: true,
+      bevelThickness: 0.03,
+      bevelSize: 0.025,
+      bevelSegments: 2,
+      curveSegments: 10,
+    });
+    geo.translate(0, 0, -(roofLen + 0.08) * 0.5);
+    geo.computeVertexNormals();
+    return trackGeo(geo);
+  };
+
+  // Curved wraparound bumper profile
+  const buildWraparoundBumperGeo = (width: number, height: number, depth: number, wrapSign: 1 | -1) => {
+    const hw = width * 0.5;
+    const s = new THREE.Shape();
+    s.moveTo(-hw, -wrapSign * 0.14);
+    s.quadraticCurveTo(-hw * 0.94, wrapSign * 0.06, -hw * 0.58, wrapSign * depth);
+    s.quadraticCurveTo(0, wrapSign * (depth + 0.075), hw * 0.58, wrapSign * depth);
+    s.quadraticCurveTo(hw * 0.94, wrapSign * 0.06, hw, -wrapSign * 0.14);
+    s.lineTo(hw - 0.08, -wrapSign * 0.12);
+    s.quadraticCurveTo(0, wrapSign * (depth - 0.04), -hw + 0.08, -wrapSign * 0.12);
+    s.closePath();
+
+    const geo = new THREE.ExtrudeGeometry(s, {
+      depth: height,
+      bevelEnabled: true,
+      bevelThickness: 0.025,
+      bevelSize: 0.02,
+      bevelSegments: 2,
+      curveSegments: 10,
+    });
+    geo.rotateX(Math.PI / 2);
+    geo.translate(0, height * 0.5, 0);
+    geo.computeVertexNormals();
+    return trackGeo(geo);
+  };
+
   // Cache per-archetype geometries
   const archCache = new Map<
     VehicleArchetype,
     {
       bodyGeo: THREE.BufferGeometry;
       roofGeo: THREE.BufferGeometry;
+      curvedRoofGeo: THREE.BufferGeometry;
       glassGeo: THREE.BufferGeometry;
+      frontBumperGeo: THREE.BufferGeometry;
+      rearBumperGeo: THREE.BufferGeometry;
       tireGeo: THREE.BufferGeometry;
       rimBarrelGeo: THREE.BufferGeometry;
       rimSpokeGeo: THREE.BufferGeometry;
@@ -410,7 +482,10 @@ export function createVehicleFactory(
 
     const bodyGeo = buildLowerBodyGeo(spec);
     const roofGeo = buildCabinGeo(spec, 0, 0);
+    const curvedRoofGeo = buildCurvedRoofGeo(spec);
     const glassGeo = buildCabinGeo(spec, 0.035, 0.045);
+    const frontBumperGeo = buildWraparoundBumperGeo(spec.width - 0.01, 0.19, 0.12, 1);
+    const rearBumperGeo = buildWraparoundBumperGeo(spec.width - 0.01, 0.20, 0.11, -1);
 
     // Sculpted tire profile via LatheGeometry (beveled shoulder + tread cylinder)
     const rOuter = spec.wheelRadius;
@@ -457,7 +532,10 @@ export function createVehicleFactory(
     const entry = {
       bodyGeo,
       roofGeo,
+      curvedRoofGeo,
       glassGeo,
+      frontBumperGeo,
+      rearBumperGeo,
       tireGeo,
       rimBarrelGeo,
       rimSpokeGeo,
@@ -515,15 +593,28 @@ export function createVehicleFactory(
       car.add(sideDoorPanel);
     }
 
-    // Hood contour bulge
-    const hoodLen = Math.max(0.75, halfL - spec.hoodZ - 0.18);
-    const hoodBulge = new THREE.Mesh(
-      trackGeo(new THREE.BoxGeometry(spec.width * 0.64, 0.05, hoodLen)),
+    // Sculpted hood power dome & dual character creases
+    const hoodLen = Math.max(0.78, halfL - spec.hoodZ - 0.16);
+    const hoodAngle = Math.atan2(spec.beltY - spec.frontNoseY, hoodLen) * 0.88;
+    const hoodDome = new THREE.Mesh(
+      trackGeo(new THREE.CylinderGeometry(spec.width * 0.29, spec.width * 0.36, hoodLen, 8, 1, false, -Math.PI * 0.28, Math.PI * 0.56)),
       paintMat,
     );
-    hoodBulge.position.set(0, (spec.frontNoseY + spec.beltY) * 0.5 + 0.02, spec.hoodZ + hoodLen * 0.5);
-    hoodBulge.rotation.x = Math.atan2(spec.beltY - spec.frontNoseY, hoodLen) * 0.85;
-    car.add(hoodBulge);
+    hoodDome.rotation.z = Math.PI / 2;
+    hoodDome.scale.set(0.22, 1, 1);
+    hoodDome.rotation.x = Math.PI / 2 + hoodAngle;
+    hoodDome.position.set(0, (spec.frontNoseY + spec.beltY) * 0.5 - 0.01, spec.hoodZ + hoodLen * 0.52);
+    car.add(hoodDome);
+
+    for (const side of [-1, 1]) {
+      const crease = new THREE.Mesh(
+        trackGeo(new THREE.BoxGeometry(0.035, 0.025, hoodLen * 0.86)),
+        paintMat,
+      );
+      crease.position.set(side * (spec.width * 0.22), (spec.frontNoseY + spec.beltY) * 0.5 + 0.028, spec.hoodZ + hoodLen * 0.52);
+      crease.rotation.x = hoodAngle;
+      car.add(crease);
+    }
 
     // 3. Detailed Interior Cabin (Visible through Transparent Glass!)
     const floorY = spec.clearance + 0.16;
@@ -642,17 +733,21 @@ export function createVehicleFactory(
     driverSeatAnchor.position.set(driverX, floorY + 0.04, seatZ + 0.02);
     car.add(driverSeatAnchor);
 
-    // 4. Sculpted Hollow Roof + A/B/C Pillars + Transparent Tinted Greenhouse Glass
-    const roofLen = Math.max(0.75, spec.wsTopZ - spec.rearTopZ);
+    // 4. Sculpted Curved-Crown Roof + A/B/C Pillars + Transparent Tinted Greenhouse Glass
     const roofCenterZ = (spec.wsTopZ + spec.rearTopZ) * 0.5;
-    const roofPanel = new THREE.Mesh(
-      trackGeo(new THREE.BoxGeometry(spec.cabinWidth - 0.04, 0.075, roofLen + 0.08)),
-      roofPaintMat,
-    );
-    roofPanel.position.set(0, spec.roofY + 0.02, roofCenterZ);
+    const roofPanel = new THREE.Mesh(geos.curvedRoofGeo, roofPaintMat);
+    roofPanel.position.set(0, spec.roofY - 0.005, roofCenterZ);
     roofPanel.castShadow = castShadows;
     roofPanel.receiveShadow = true;
     car.add(roofPanel);
+
+    // Subtle Rear Third Stoplight (CHMSL) strip at rear header
+    const chmsl = new THREE.Mesh(
+      trackGeo(new THREE.BoxGeometry(0.32, 0.028, 0.04)),
+      materials.carTaillightMat,
+    );
+    chmsl.position.set(0, spec.roofY - 0.04, spec.rearTopZ + 0.03);
+    car.add(chmsl);
 
     // A-pillars & C-pillars connecting beltline to roof corners
     const addPillar = (ax: number, ay: number, az: number, bx: number, by: number, bz: number, radius = 0.036) => {
@@ -718,92 +813,172 @@ export function createVehicleFactory(
       car.add(pano);
     }
 
-    // Pickup open cargo bed interior floor + tailgate trim
+    // Pickup open cargo bed interior floor, tubular roll-bar & side rails (Zamyad/Paykan Pickup style)
     if (spec.hasBed) {
       const bedLen = Math.abs(-halfL + 0.1 - spec.rearBaseZ);
+      const bedMidZ = (spec.rearBaseZ - halfL) * 0.5;
       const bedLiner = new THREE.Mesh(
         trackGeo(new THREE.BoxGeometry(spec.width - 0.24, 0.06, bedLen)),
         trimBlackMat,
       );
-      bedLiner.position.set(0, spec.rearDeckY - 0.24, (spec.rearBaseZ - halfL) * 0.5);
+      bedLiner.position.set(0, spec.rearDeckY - 0.24, bedMidZ);
       car.add(bedLiner);
+
+      const rollBar = new THREE.Mesh(
+        trackGeo(new THREE.TorusGeometry(spec.cabinWidth * 0.44, 0.038, 8, 16, Math.PI)),
+        materials.steelModern,
+      );
+      rollBar.position.set(0, spec.rearDeckY + 0.05, spec.rearBaseZ - 0.08);
+      car.add(rollBar);
+
+      for (const side of [-1, 1]) {
+        const bedRail = new THREE.Mesh(
+          trackGeo(new THREE.CylinderGeometry(0.024, 0.024, bedLen - 0.18, 8)),
+          materials.chrome,
+        );
+        bedRail.rotation.x = Math.PI / 2;
+        bedRail.position.set(side * (halfW - 0.12), spec.rearDeckY + 0.06, bedMidZ);
+        car.add(bedRail);
+      }
     }
 
-    // 4. Front Bumper, Mesh Grille, Headlights, Emblem & License Plate
-    const bumperMat = spec.isModern ? trimBlackMat : archetype === 'pickup_90s' ? materials.chrome : trimBlackMat;
-    const frontBumper = new THREE.Mesh(
-      trackGeo(new THREE.BoxGeometry(spec.width - 0.02, 0.18, 0.16)),
-      bumperMat,
-    );
-    frontBumper.position.set(0, spec.clearance + 0.11, halfL - 0.02);
+    // 4. Sculpted Wraparound Front Bumper, Chrome-Slatted Grille, Projector Headlights, Fog Lamps & Plate
+    const bumperMat = spec.isModern
+      ? paintMat
+      : archetype === 'pickup_90s'
+        ? materials.chrome
+        : trimBlackMat;
+    const frontBumper = new THREE.Mesh(geos.frontBumperGeo, bumperMat);
+    frontBumper.position.set(0, spec.clearance + 0.12, halfL - 0.06);
+    frontBumper.castShadow = castShadows;
     car.add(frontBumper);
 
-    const grilleW = spec.isModern ? spec.width * 0.46 : spec.width * 0.38;
-    const grilleH = archetype === 'pickup_90s' ? 0.24 : 0.19;
+    const frontChin = new THREE.Mesh(
+      trackGeo(new THREE.BoxGeometry(spec.width - 0.18, 0.05, 0.16)),
+      trimBlackMat,
+    );
+    frontChin.position.set(0, spec.clearance + 0.02, halfL - 0.04);
+    car.add(frontChin);
+
+    const grilleW = spec.isModern ? spec.width * 0.48 : spec.width * 0.40;
+    const grilleH = archetype === 'pickup_90s' ? 0.24 : 0.20;
+    const grilleY = spec.frontNoseY - 0.14;
     const grille = new THREE.Mesh(
       trackGeo(new THREE.BoxGeometry(grilleW, grilleH, 0.06)),
       materials.grilleMesh,
     );
-    grille.position.set(0, spec.frontNoseY - 0.14, halfL - 0.01);
+    grille.position.set(0, grilleY, halfL - 0.01);
     car.add(grille);
 
-    const grilleSurround = new THREE.Mesh(
+    // Chrome Grille Surround + Horizontal Chrome Slats + Central Brand Medallion
+    const grilleFrameTop = new THREE.Mesh(
       trackGeo(new THREE.BoxGeometry(grilleW + 0.06, 0.03, 0.07)),
       materials.chrome,
     );
-    grilleSurround.position.set(0, spec.frontNoseY - 0.14 + grilleH * 0.5, halfL - 0.01);
-    car.add(grilleSurround);
-
-    // Lower bumper intake mesh
-    const lowerIntake = new THREE.Mesh(
-      trackGeo(new THREE.BoxGeometry(spec.width * 0.58, 0.10, 0.06)),
-      materials.grilleMesh,
+    grilleFrameTop.position.set(0, grilleY + grilleH * 0.5, halfL - 0.005);
+    const grilleFrameBot = new THREE.Mesh(
+      trackGeo(new THREE.BoxGeometry(grilleW + 0.02, 0.024, 0.07)),
+      materials.chrome,
     );
-    lowerIntake.position.set(0, spec.clearance + 0.11, halfL + 0.035);
-    car.add(lowerIntake);
+    grilleFrameBot.position.set(0, grilleY - grilleH * 0.5, halfL - 0.005);
+    car.add(grilleFrameTop, grilleFrameBot);
 
-    // Multi-element headlights
-    const hlW = spec.isModern ? 0.36 : 0.32;
-    const hlH = spec.isModern ? 0.11 : 0.15;
-    for (const side of [-1, 1]) {
-      const hl = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(hlW, hlH, 0.07)), materials.carHeadlightMat);
-      hl.position.set(side * (spec.width * 0.33), spec.frontNoseY - 0.12, halfL - 0.02);
-      hl.rotation.y = side * (spec.isModern ? 0.16 : 0.05);
-      car.add(hl);
+    const slatCount = spec.isModern ? 3 : 2;
+    for (let sl = 0; sl < slatCount; sl++) {
+      const sy = grilleY - grilleH * 0.28 + (sl / Math.max(1, slatCount - 1)) * grilleH * 0.56;
+      const slat = new THREE.Mesh(
+        trackGeo(new THREE.BoxGeometry(grilleW - 0.04, 0.016, 0.075)),
+        materials.chrome,
+      );
+      slat.position.set(0, sy, halfL - 0.002);
+      car.add(slat);
     }
 
-    // Front License Plate
+    const emblem = new THREE.Mesh(
+      trackGeo(new THREE.CylinderGeometry(0.048, 0.048, 0.025, 14)),
+      materials.chrome,
+    );
+    emblem.rotation.x = Math.PI / 2;
+    emblem.position.set(0, grilleY + 0.01, halfL + 0.028);
+    car.add(emblem);
+
+    // Lower bumper intake mesh + Recessed Fog-Light Pods
+    const lowerIntake = new THREE.Mesh(
+      trackGeo(new THREE.BoxGeometry(spec.width * 0.52, 0.11, 0.06)),
+      materials.grilleMesh,
+    );
+    lowerIntake.position.set(0, spec.clearance + 0.11, halfL + 0.045);
+    car.add(lowerIntake);
+
+    for (const side of [-1, 1]) {
+      const fogPod = new THREE.Mesh(
+        trackGeo(new THREE.BoxGeometry(0.18, 0.085, 0.05)),
+        trimBlackMat,
+      );
+      fogPod.position.set(side * (spec.width * 0.36), spec.clearance + 0.12, halfL + 0.01);
+      fogPod.rotation.y = side * 0.22;
+      const fogBulb = new THREE.Mesh(
+        trackGeo(new THREE.CylinderGeometry(0.032, 0.032, 0.03, 10)),
+        fogLampMat,
+      );
+      fogBulb.rotation.x = Math.PI / 2;
+      fogBulb.position.set(side * (spec.width * 0.36), spec.clearance + 0.12, halfL + 0.032);
+      car.add(fogPod, fogBulb);
+    }
+
+    // Multi-element Projector Headlight Pods + DRL Blades
+    const hlW = spec.isModern ? 0.38 : 0.33;
+    const hlH = spec.isModern ? 0.11 : 0.15;
+    for (const side of [-1, 1]) {
+      const hl = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(hlW, hlH, 0.08)), materials.carHeadlightMat);
+      hl.position.set(side * (spec.width * 0.34), spec.frontNoseY - 0.11, halfL - 0.02);
+      hl.rotation.y = side * (spec.isModern ? 0.18 : 0.06);
+      const hlTrim = new THREE.Mesh(
+        trackGeo(new THREE.BoxGeometry(hlW + 0.03, 0.018, 0.085)),
+        materials.chrome,
+      );
+      hlTrim.position.set(side * (spec.width * 0.34), spec.frontNoseY - 0.11 - hlH * 0.5, halfL - 0.015);
+      hlTrim.rotation.y = hl.rotation.y;
+      car.add(hl, hlTrim);
+    }
+
+    // Front License Plate (Iranian Qazvin Plate 79)
     const fPlate = new THREE.Mesh(plateGeo, materials.licensePlateMat);
-    fPlate.position.set(0, spec.clearance + 0.16, halfL + 0.065);
+    fPlate.position.set(0, spec.clearance + 0.18, halfL + 0.078);
     car.add(fPlate);
 
-    // 5. Rear Bumper, Wraparound Taillights, Spoiler, Exhausts & Rear Plate
-    const rearBumper = new THREE.Mesh(
-      trackGeo(new THREE.BoxGeometry(spec.width - 0.02, 0.19, 0.16)),
-      bumperMat,
-    );
-    rearBumper.position.set(0, spec.clearance + 0.12, -halfL + 0.02);
+    // 5. Wraparound Rear Bumper, Black Diffuser, Wraparound LED Taillights, Spoiler, Exhausts & Plate
+    const rearBumper = new THREE.Mesh(geos.rearBumperGeo, bumperMat);
+    rearBumper.position.set(0, spec.clearance + 0.12, -halfL + 0.06);
+    rearBumper.castShadow = castShadows;
     car.add(rearBumper);
 
-    const tlW = spec.isModern ? 0.44 : 0.36;
-    const tlH = spec.isModern ? 0.10 : 0.16;
+    const diffuser = new THREE.Mesh(
+      trackGeo(new THREE.BoxGeometry(spec.width * 0.62, 0.09, 0.08)),
+      trimBlackMat,
+    );
+    diffuser.position.set(0, spec.clearance + 0.06, -halfL - 0.02);
+    car.add(diffuser);
+
+    const tlW = spec.isModern ? 0.46 : 0.36;
+    const tlH = spec.isModern ? 0.105 : 0.16;
     for (const side of [-1, 1]) {
-      const tl = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(tlW, tlH, 0.07)), materials.carTaillightMat);
-      tl.position.set(side * (spec.width * 0.33), spec.rearDeckY - 0.16, -halfL + 0.01);
-      tl.rotation.y = -side * 0.08;
+      const tl = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(tlW, tlH, 0.08)), materials.carTaillightMat);
+      tl.position.set(side * (spec.width * 0.33), spec.rearDeckY - 0.15, -halfL + 0.01);
+      tl.rotation.y = -side * 0.12;
       car.add(tl);
     }
     if (archetype === 'ev_coupe' || archetype === 'modern_sedan') {
       const lightbar = new THREE.Mesh(
-        trackGeo(new THREE.BoxGeometry(spec.width * 0.72, 0.035, 0.05)),
+        trackGeo(new THREE.BoxGeometry(spec.width * 0.72, 0.032, 0.05)),
         materials.carTaillightMat,
       );
-      lightbar.position.set(0, spec.rearDeckY - 0.15, -halfL - 0.015);
+      lightbar.position.set(0, spec.rearDeckY - 0.15, -halfL - 0.025);
       car.add(lightbar);
     }
 
     const rPlate = new THREE.Mesh(plateGeo, materials.licensePlateMat);
-    rPlate.position.set(0, spec.rearDeckY - 0.34, -halfL - 0.025);
+    rPlate.position.set(0, spec.rearDeckY - 0.34, -halfL - 0.035);
     car.add(rPlate);
 
     if (spec.hasSpoiler) {
@@ -825,14 +1000,19 @@ export function createVehicleFactory(
       car.add(tip);
     }
 
-    // 6. Side-View Mirrors, Door Handles, Rub Strips, Wipers & Antenna
+    // 6. Side-View Mirrors with Turn Repeaters, Door Handles, Chrome Beltline Molding & Wipers
     for (const side of [-1, 1]) {
       const mArm = new THREE.Mesh(mirrorArmGeo, trimBlackMat);
       mArm.position.set(side * (spec.cabinWidth * 0.5 + 0.04), spec.beltY + 0.06, spec.wsBaseZ - 0.16);
       const mHead = new THREE.Mesh(mirrorHousingGeo, paintMat);
       mHead.position.set(side * (spec.cabinWidth * 0.5 + 0.11), spec.beltY + 0.08, spec.wsBaseZ - 0.19);
       mHead.rotation.y = side * -0.14;
-      car.add(mArm, mHead);
+      const mRepeater = new THREE.Mesh(
+        trackGeo(new THREE.BoxGeometry(0.10, 0.022, 0.02)),
+        amberSignalMat,
+      );
+      mRepeater.position.set(side * (spec.cabinWidth * 0.5 + 0.11), spec.beltY + 0.08, spec.wsBaseZ - 0.125);
+      car.add(mArm, mHead, mRepeater);
 
       // Front & rear door handles
       for (const hz of [0.12, -0.58]) {
@@ -841,9 +1021,26 @@ export function createVehicleFactory(
         car.add(handle);
       }
 
+      // Chrome beltline window weatherstrip & body-side character trim
+      const beltLen = Math.max(1.2, spec.wsBaseZ - spec.rearBaseZ + 0.12);
+      const beltMold = new THREE.Mesh(
+        trackGeo(new THREE.BoxGeometry(0.03, 0.032, beltLen)),
+        spec.isModern ? materials.chrome : trimBlackMat,
+      );
+      beltMold.position.set(side * (halfW - 0.045), spec.beltY - 0.01, (spec.wsBaseZ + spec.rearBaseZ) * 0.5);
+      car.add(beltMold);
+
+      // Fender amber side turn marker
+      const fenderSig = new THREE.Mesh(
+        trackGeo(new THREE.BoxGeometry(0.025, 0.035, 0.08)),
+        amberSignalMat,
+      );
+      fenderSig.position.set(side * (halfW - 0.02), spec.beltY - 0.14, spec.frontAxleZ - 0.38);
+      car.add(fenderSig);
+
       // Side rub strip / rocker trim
       const rocker = new THREE.Mesh(
-        trackGeo(new THREE.BoxGeometry(0.05, 0.07, Math.abs(spec.frontAxleZ - spec.rearAxleZ) - spec.wheelRadius * 2.15)),
+        trackGeo(new THREE.BoxGeometry(0.05, 0.075, Math.abs(spec.frontAxleZ - spec.rearAxleZ) - spec.wheelRadius * 2.15)),
         trimBlackMat,
       );
       rocker.position.set(side * (halfW - 0.02), spec.clearance + 0.05, (spec.frontAxleZ + spec.rearAxleZ) * 0.5);

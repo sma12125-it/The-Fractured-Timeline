@@ -25,7 +25,7 @@ import {
   QAZVIN_ROUNDABOUTS,
   QAZVIN_WATERWAYS,
 } from '../engine/qazvinGeoData';
-import { getNearestRoadInfo, LANDMARKS } from '../engine/terrain';
+import { BARAJIN_PARK_ROADS, EXPLORE_BOUNDS, getNearestRoadInfo, LANDMARKS } from '../engine/terrain';
 import { describeQazvinLocation, findQazvinRoute } from '../engine/navigation';
 import { getUiText } from '../i18n/translations';
 
@@ -231,14 +231,64 @@ const MAP_LANDMARKS: MapLandmarkMeta[] = [
     descEn: 'Iconic southeastern Qajar gateway on Tehran Qadim Square.',
     descFa: 'دروازه تاریخی و معروف تهران قدیم در میدان تهران قدیم.',
   },
+  {
+    id: 'shahid_babaei_jet',
+    x: LANDMARKS.SHAHID_BABAEI_JET.x,
+    z: LANDMARKS.SHAHID_BABAEI_JET.z,
+    name: 'Shahid Babaei F-5 Jet Monument',
+    nameFa: 'المان هواپیمای جنگنده شهید بابایی',
+    category: 'heritage',
+    descEn: 'Elevated F-5 Tiger II memorial jet at the entrance of Shahid Babaei Blvd.',
+    descFa: 'جنگنده یادمان شهید عباس بابایی بر فراز پایه سنگی در ابتدای خیابان شهید بابایی.',
+  },
+  {
+    id: 'minoodar',
+    x: 865.5,
+    z: 177.3,
+    name: 'Minoodar Sq (Gate of Paradise & Silk Road)',
+    nameFa: 'میدان مینودر (دروازه بهشت و کاروان ابریشم)',
+    category: 'heritage',
+    descEn: 'Monumental Minoodar parabolic gateway arches and Silk Road camel caravan sculpture.',
+    descFa: 'طاق‌های عظیم دروازه بهشت قزوین و مجسمه کاروان شتر جاده ابریشم در میدان مینودر.',
+  },
+  {
+    id: 'barajin_bam',
+    x: LANDMARKS.BARAJIN_TOWER.x,
+    z: LANDMARKS.BARAJIN_TOWER.z,
+    name: 'Boostan-e Fadak & Bam-e Qazvin (Barajin)',
+    nameFa: 'بوستان باراجین و یادمان بام قزوین',
+    category: 'heritage',
+    descEn: 'Northern Alborz hillside forest park with Unknown Martyrs memorial arch overlooking Qazvin.',
+    descFa: 'پارک جنگلی فدک باراجین و یادمان شهدای گمنام بر فراز ارتفاعات شمال قزوین.',
+  },
+  {
+    id: 'barajin_wheel',
+    x: LANDMARKS.BARAJIN_WHEEL.x,
+    z: LANDMARKS.BARAJIN_WHEEL.z,
+    name: 'Dalfak Amusement Park & Ferris Wheel',
+    nameFa: 'چرخ‌وفلک شهربازی دالفک باراجین',
+    category: 'mission',
+    descEn: 'Giant illuminated Ferris wheel inside Boostan-e Fadak, Barajin.',
+    descFa: 'چرخ‌وفلک بزرگ مجموعه تفریحی دالفک و دهکده طبیعت در بوستان باراجین.',
+  },
+  {
+    id: 'barajin_bridge',
+    x: LANDMARKS.BARAJIN_BRIDGE.x,
+    z: LANDMARKS.BARAJIN_BRIDGE.z,
+    name: 'Barajin Suspension Bridge',
+    nameFa: 'پل معلق باراجین',
+    category: 'mission',
+    descEn: 'Cable-stayed canyon footbridge spanning the Barajin valley gorge.',
+    descFa: 'پل معلق عابر پیاده بر فراز دره غربی بوستان باراجین.',
+  },
 ];
 
-const MAP_MIN_X = QAZVIN_PROJECTION.minX;
-const MAP_MAX_X = QAZVIN_PROJECTION.maxX;
-const MAP_MIN_Z = QAZVIN_PROJECTION.minZ;
-const MAP_MAX_Z = QAZVIN_PROJECTION.maxZ;
+const MAP_MIN_X = EXPLORE_BOUNDS.minX;
+const MAP_MAX_X = EXPLORE_BOUNDS.maxX;
+const MAP_MIN_Z = EXPLORE_BOUNDS.minZ;
+const MAP_MAX_Z = EXPLORE_BOUNDS.maxZ;
 const MAP_W = MAP_MAX_X - MAP_MIN_X; // 1800
-const MAP_H = MAP_MAX_Z - MAP_MIN_Z; // 1700
+const MAP_H = MAP_MAX_Z - MAP_MIN_Z; // 1990
 
 export const CityMapModal: React.FC<CityMapModalProps> = ({
   language,
@@ -320,7 +370,7 @@ export const CityMapModal: React.FC<CityMapModalProps> = ({
     const majorLabels: Array<{ x: number; z: number; name: string; kind: string }> = [];
     const seenNames = new Set<string>();
 
-    for (const rd of QAZVIN_ROADS) {
+    for (const rd of [...QAZVIN_ROADS, ...BARAJIN_PARK_ROADS]) {
       if (rd.kind === 'highway') hwPts.push(rd.pts);
       else if (rd.kind === 'boulevard') blvdPts.push(rd.pts);
       else if (rd.kind === 'street') streetPts.push(rd.pts);
@@ -461,8 +511,8 @@ export const CityMapModal: React.FC<CityMapModalProps> = ({
   };
 
   const resetView = () => {
-    setZoom(1.05);
-    setCenter({ x: QAZVIN_PROJECTION.centerX, z: QAZVIN_PROJECTION.centerZ });
+    setZoom(1.0);
+    setCenter({ x: EXPLORE_BOUNDS.centerX, z: EXPLORE_BOUNDS.centerZ });
   };
 
   const guide = hud.objectiveGuide;
@@ -686,11 +736,19 @@ export const CityMapModal: React.FC<CityMapModalProps> = ({
               fill={isPast ? '#1c2119' : '#0f1620'}
             />
 
-            {/* Northern Alborz Foothills Contour Band */}
+            {/* Northern Alborz Foothills & Barajin Mountain Contour Band */}
             <path
-              d="M -760,-1060 L 1040,-1060 L 1040,-860 C 620,-890 120,-870 -260,-920 C -500,-950 -650,-910 -760,-920 Z"
+              d="M -760,-1350 L 1040,-1350 L 1040,-860 C 620,-890 120,-870 -260,-920 C -500,-950 -650,-910 -760,-920 Z"
               fill={isPast ? '#2c271d' : '#18212b'}
               opacity="0.72"
+            />
+            <ellipse
+              cx={486}
+              cy={-1165}
+              rx={195}
+              ry={115}
+              fill={isPast ? '#274428' : '#18382c'}
+              opacity="0.88"
             />
 
             {/* Qazvin Parks & Green Belts (82 real OSM parks) */}
