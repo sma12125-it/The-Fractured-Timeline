@@ -1,0 +1,8 @@
+{
+  "name": "The Fractured Timeline",
+  "description": "A procedural 3D open-world time-travel adventure game set in a coastal forest village with dual historical eras, butterfly-effect consequences, puzzles, and cooperative multiplayer.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
